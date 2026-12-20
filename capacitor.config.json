@@ -1,0 +1,6 @@
+{
+  "appId": "com.somsak.dormduty",
+  "appName": "จัดเวรหอนอน",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
