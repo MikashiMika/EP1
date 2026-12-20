@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>จัดเวรหอนอน</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      margin: 0; padding: 16px;
+      background: radial-gradient(circle at top, #0f172a, #020617);
+      color: #e2e8f0; min-height: 100vh;
+    }
+    .header {
+      text-align: center; padding: 16px; margin-bottom: 16px;
+      border-radius: 16px; background: rgba(15, 23, 42, 0.8);
+      border: 1px solid #38bdf8; box-shadow: 0 0 15px rgba(56, 189, 248, 0.25);
+    }
+    .header h1 { margin: 0; font-size: 24px; color: #38bdf8; }
+    .header p { margin: 4px 0 0; font-size: 13px; color: #94a3b8; }
+    .card {
+      background: rgba(30, 41, 59, 0.7); border-radius: 14px;
+      padding: 14px; margin-bottom: 14px;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input, select {
+      flex: 1; padding: 10px; border-radius: 8px;
+      border: 1px solid #475569; background: #0f172a; color: #fff;
+      font-size: 14px;
+    }
+    button {
+      padding: 10px 14px; border: none; border-radius: 8px;
+      font-weight: bold; cursor: pointer; transition: 0.2s;
+    }
+    .btn-primary { background: #38bdf8; color: #020617; }
+    .btn-primary:active { transform: scale(0.96); }
+    .btn-random { background: #818cf8; color: #fff; width: 100%; margin-top: 4px; }
+    .duty-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; margin-top: 8px; border-radius: 10px;
+      background: #0f172a; border-left: 4px solid #38bdf8;
+    }
+    .duty-item.done { border-left-color: #22c55e; opacity: 0.75; }
+    .duty-item.done .name { text-decoration: line-through; color: #86efac; }
+    .actions button { padding: 6px 10px; font-size: 12px; margin-left: 4px; }
+    .btn-done { background: #22c55e; color: #020617; }
+    .btn-del { background: #ef4444; color: #fff; }
+
+    /* Pop-up Modal กลางจอ */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      justify-content: center; align-items: center; z-index: 99;
+    }
+    .modal {
+      background: #1e293b; padding: 20px; border-radius: 16px;
+      width: 85%; max-width: 340px; text-align: center;
+      border: 1px solid #38bdf8; box-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
+    }
+    .modal h3 { margin-top: 0; color: #38bdf8; }
+    .modal-btns { display: flex; gap: 10px; margin-top: 16px; }
+    .modal-btns button { flex: 1; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>จัดเวรหอนอน</h1>
+    <p>ระบบจัดการและเช็กสถานะเวรประจำวัน</p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input type="text" id="memberName" placeholder="ชื่อสมาชิกในหอ...">
+      <select id="dutyTask">
+        <option value="กวาดห้อง">กวาดห้อง</option>
+        <option value="ถูพื้น">ถูพื้น</option>
+        <option value="ทิ้งขยะ">ทิ้งขยะ</option>
+        <option value="ล้างห้องน้ำ">ล้างห้องน้ำ</option>
+      </select>
+    </div>
+    <button class="btn-primary" style="width:100%;" onclick="addDuty()">+ เพิ่มเวร</button>
+    <button class="btn-random" onclick="shuffleTasks()">🎲 สุ่มสลับหน้าที่เวรทั้งหมด</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 8px; font-size:16px; color:#93c5fd;">รายการเวรวันนี้</h3>
+    <div id="dutyList"></div>
+  </div>
+
+  <!-- Pop-up ยืนยันกลางจอ -->
+  <div class="modal-overlay" id="confirmModal">
+    <div class="modal">
+      <h3 id="modalTitle">ยืนยันการทำรายการ</h3>
+      <p id="modalMsg" style="font-size:14px; color:#cbd5e1;"></p>
+      <div class="modal-btns">
+        <button style="background:#475569; color:#fff;" onclick="closeModal()">ยกเลิก</button>
+        <button class="btn-primary" id="modalConfirmBtn">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let duties = JSON.parse(localStorage.getItem('dormDuties')) || [];
+    let pendingAction = null;
+
+    function saveAndRender() {
+      localStorage.setItem('dormDuties', JSON.stringify(duties));
+      const list = document.getElementById('dutyList');
+      list.innerHTML = '';
+      if (duties.length === 0) {
+        list.innerHTML = '<p style="text-align:center; color:#64748b; font-size:14px;">ยังไม่มีรายการเวร ลองเพิ่มดูเลย!</p>';
+        return;
+      }
+      duties.forEach((item, idx) => {
+        list.innerHTML += `
+          <div class="duty-item ${item.done ? 'done' : ''}">
+            <div>
+              <div class="name" style="font-weight:bold;">${item.name}</div>
+              <div style="font-size:12px; color:#38bdf8;">${item.task} ${item.done ? '• เสร็จแล้ว' : ''}</div>
+            </div>
+            <div class="actions">
+              <button class="btn-done" onclick="toggleDone(${idx})">${item.done ? 'ยกเลิก' : 'เสร็จ'}</button>
+              <button class="btn-del" onclick="askDelete(${idx})">ลบ</button>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function addDuty() {
+      const nameInput = document.getElementById('memberName');
+      const task = document.getElementById('dutyTask').value;
+      const name = nameInput.value.trim();
+      if (!name) return openModal('แจ้งเตือน', 'กรุณาพิมพ์ชื่อสมาชิกก่อนนะเพื่อน!', () => {});
+      duties.push({ name, task, done: false });
+      nameInput.value = '';
+      saveAndRender();
+    }
+
+    function toggleDone(idx) {
+      duties[idx].done = !duties[idx].done;
+      saveAndRender();
+    }
+
+    function askDelete(idx) {
+      openModal('ยืนยันการลบ', `ต้องการลบเวรของ "${duties[idx].name}" ใช่ไหม?`, () => {
+        duties.splice(idx, 1);
+        saveAndRender();
+      });
+    }
+
+    function shuffleTasks() {
+      if (duties.length < 2) return openModal('แจ้งเตือน', 'ต้องมีสมาชิกอย่างน้อย 2 คนถึงจะสุ่มสลับได้นะ!', () => {});
+      openModal('สุ่มสลับเวร', 'ต้องการสุ่มสลับหน้าที่ของทุกคนในรายการใช่ไหม?', () => {
+        const tasks = duties.map(d => d.task);
+        tasks.sort(() => Math.random() - 0.5);
+        duties.forEach((d, i) => { d.task = tasks[i]; d.done = false; });
+        saveAndRender();
+      });
+    }
+
+    function openModal(title, msg, onConfirm) {
+      document.getElementById('modalTitle').innerText = title;
+      document.getElementById('modalMsg').innerText = msg;
+      pendingAction = onConfirm;
+      document.getElementById('confirmModal').style.display = 'flex';
+    }
+    function closeModal() {
+      document.getElementById('confirmModal').style.display = 'none';
+      pendingAction = null;
+    }
+    document.getElementById('modalConfirmBtn').onclick = () => {
+      if (pendingAction) pendingAction();
+      closeModal();
+    };
+
+    saveAndRender();
+  </script>
+</body>
+</html>
