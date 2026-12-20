@@ -1,0 +1,43 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: ดึงโค้ดจาก GitHub
+        uses: actions/checkout@v4
+
+      - name: ติดตั้ง Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: ติดตั้ง Java (สำหรับ Build Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: ติดตั้ง Capacitor และสร้างโปรเจกต์ Android
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: สั่ง Build ไฟล์ APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: อัปโหลดไฟล์ APK ให้ดาวน์โหลด
+        uses: actions/upload-artifact@v4
+        with:
+          name: DormDuty-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
